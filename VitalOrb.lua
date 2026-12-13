@@ -64,7 +64,7 @@ end
 
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local sphere, healthBar, healthMask, pctText, BuildError, didInit
-local RestorePosition, RefreshVitals, RefreshSlots, ApplyScale
+local RestorePosition, RefreshVitals, RefreshSlots, ApplyScale, SavePosition
 local SpawnSlot, SpawnAllSlots, SetSlot, slotsDirty
 local slotButtons = {}
 local slotSerial = {}
@@ -825,10 +825,7 @@ local function BuildFrames()
     end)
     sphere:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local db = EnsureDB()
-        local x, y = self:GetCenter()
-        local ux, uy = UIParent:GetCenter()
-        db.x, db.y = x - ux, y - uy
+        if SavePosition then SavePosition() end
     end)
     sphere:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -836,28 +833,48 @@ local function BuildFrames()
         GameTooltip:AddLine("Red fill is health (drains from the top).", 1, 0.3, 0.3)
         GameTooltip:AddLine("Outer ring is mana (right to left).", 0.4, 0.7, 1)
         GameTooltip:AddLine(" ")
-        GameTooltip:AddLine("Drag to move. /vo lock to anchor it.", 0.6, 0.6, 0.6)
+        GameTooltip:AddLine("Drag to move. /vo lock toggles the anchor.", 0.6, 0.6, 0.6)
         GameTooltip:Show()
     end)
     sphere:SetScript("OnLeave", GameTooltip_Hide)
 end
 
-RestorePosition = function()
+-- After a drag, Blizzard writes a real GetPoint. Save that and put it back.
+-- Do not convert through GetCenter / UI scale — that is what walked the orb.
+SavePosition = function()
     if not sphere then return end
+    local point, _, relativePoint, x, y = sphere:GetPoint(1)
+    x, y = ReadableNumber(x), ReadableNumber(y)
+    if type(point) ~= "string" or x == nil or y == nil then return end
+    if type(relativePoint) ~= "string" then relativePoint = point end
     local db = EnsureDB()
-    sphere:ClearAllPoints()
-    if db.x and db.y then
-        sphere:SetPoint("CENTER", UIParent, "CENTER", db.x, db.y)
-    else
-        -- Right of center so it does not sit on top of ShardOrb's default.
-        sphere:SetPoint("CENTER", UIParent, "CENTER", 120, -150)
-    end
+    db.point = point
+    db.relPoint = relativePoint
+    db.x = x
+    db.y = y
+    db.posKind = "point"
 end
 
 ApplyScale = function()
     if not sphere then return end
     local db = EnsureDB()
     sphere:SetScale(db.scale or 1)
+end
+
+RestorePosition = function()
+    if not sphere then return end
+    local db = EnsureDB()
+    ApplyScale()
+    sphere:ClearAllPoints()
+    if db.posKind == "point" and type(db.point) == "string" then
+        local x, y = ReadableNumber(db.x), ReadableNumber(db.y)
+        if x ~= nil and y ~= nil then
+            sphere:SetPoint(db.point, UIParent, db.relPoint or db.point, x, y)
+            return
+        end
+    end
+    -- Right of center so it does not sit on top of ShardOrb's default.
+    sphere:SetPoint("CENTER", UIParent, "CENTER", 120, -150)
 end
 
 ----------------------------------------------------------------------
@@ -872,17 +889,18 @@ SlashCmdList["VITALORB"] = function(msg)
     local db = EnsureDB()
     local cmd, rest = msg:match("^(%S+)%s*(.-)$")
     cmd = cmd or msg
-    if cmd == "lock" then
-        db.locked = true
-        Print("locked.")
-    elseif cmd == "unlock" then
-        db.locked = false
-        Print("unlocked, drag it where you like.")
+    if cmd == "lock" or cmd == "unlock" then
+        db.locked = not db.locked
+        if db.locked then
+            Print("locked.")
+        else
+            Print("unlocked, drag it where you like.")
+        end
     elseif cmd == "reset" then
         db.x, db.y = nil, nil
+        db.point, db.relPoint, db.posKind = nil, nil, nil
         db.scale = 1
         if RestorePosition then RestorePosition() end
-        if ApplyScale then ApplyScale() end
         Print("position and scale reset.")
     elseif cmd == "scale" then
         local n = tonumber(rest)
@@ -930,7 +948,7 @@ SlashCmdList["VITALORB"] = function(msg)
             end
         end
     else
-        Print("/vo lock | unlock | reset | scale 1.2 | test | clear | status")
+        Print("/vo lock | reset | scale 1.2 | test | clear | status")
     end
 end
 
@@ -942,7 +960,6 @@ local function Init()
     if sphere == nil then return end
     EnsureDB()
     RestorePosition()
-    ApplyScale()
     sphere:Show()
     if not slotButtons[1] then
         SpawnAllSlots()
@@ -966,6 +983,7 @@ local EVENTS = {
     "SPELL_UPDATE_USABLE",
     "BAG_UPDATE",
     "BAG_UPDATE_DELAYED",
+    "PLAYER_LOGOUT",
     "PLAYER_DEAD",
     "PLAYER_ALIVE",
     "PLAYER_UNGHOST",
@@ -1002,6 +1020,10 @@ driver:SetScript("OnEvent", function(self, event, arg1)
             end
             return
         end
+    end
+    if event == "PLAYER_LOGOUT" then
+        pcall(SavePosition)
+        return
     end
     if event == "PLAYER_REGEN_ENABLED" and slotsDirty then
         pcall(SpawnAllSlots)
