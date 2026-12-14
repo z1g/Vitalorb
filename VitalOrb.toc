@@ -2,7 +2,7 @@
 ## Title: VitalOrb
 ## Notes: Player health orb with a mana ring and empty orbit slots you drag spells or consumables onto.
 ## Author: Chicken, master of poultry
-## Version: 1.0.1
+## Version: 1.0.2
 ## SavedVariables: VitalOrbDB
 ## IconTexture: Interface\Icons\INV_Misc_Gem_Bloodstone_02
 

@@ -123,6 +123,30 @@ local function MakeBorderedCircle(parent, opts)
     return fill
 end
 
+-- Circular hover/press (square SetHighlightTexture looks wrong on these).
+local function AttachClickFeel(b)
+    if not b or b._clickFeel then return end
+    b._clickFeel = true
+    local function Glow(alpha)
+        local tex = b:CreateTexture(nil, "OVERLAY", nil, 7)
+        tex:SetPoint("TOPLEFT", 1, -1)
+        tex:SetPoint("BOTTOMRIGHT", -1, 1)
+        local mask = b:CreateMaskTexture()
+        mask:SetAllPoints(tex)
+        mask:SetTexture(CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        tex:AddMaskTexture(mask)
+        tex:SetColorTexture(1, 1, 1, alpha)
+        if tex.SetBlendMode then tex:SetBlendMode("ADD") end
+        tex:Hide()
+        return tex
+    end
+    local hover, pushed = Glow(0.28), Glow(0.55)
+    b:HookScript("OnEnter", function() hover:Show() end)
+    b:HookScript("OnLeave", function() hover:Hide(); pushed:Hide() end)
+    b:HookScript("OnMouseDown", function() pushed:Show() end)
+    b:HookScript("OnMouseUp", function() pushed:Hide() end)
+end
+
 ----------------------------------------------------------------------
 -- Power / health
 --
@@ -554,6 +578,7 @@ SpawnSlot = function(index)
         SetSlot(self.index, nil)
     end)
 
+    AttachClickFeel(b)
     slotButtons[index] = b
     UpdateSlotState(b)
 end

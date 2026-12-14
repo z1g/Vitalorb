@@ -46,6 +46,8 @@ Eight empty circled slots around the orb. Drop a spell from the spellbook, an it
 | Drop onto another slot | Moves it |
 | Alt-click | Clears the slot |
 
+Slots light up on mouseover and flash when you click.
+
 Forever will not change a secure button in a fight. If you drop something during combat, it waits until you leave combat to bind the click.
 
 Consumable slots show a stack count. Icons desaturate when you are out, on cooldown, or can't use the spell.
